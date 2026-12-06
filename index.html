@@ -29,6 +29,7 @@ button{border:0;border-radius:11px;padding:13px 15px;font:600 15px inherit;curso
 .toolbar{display:flex;gap:10px;align-items:center}.toolbar>*{flex:1}
 .empty{color:var(--muted);font-size:14px;text-align:center;padding:16px}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 25px}
+.goalbox{margin-top:16px;padding:14px;background:#edf5f0;border-radius:13px}.goalmeta{display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;gap:8px}.goalmeta strong{font-size:16px}.goalmeta span{font-size:13px;color:var(--muted)}.progress{height:11px;background:#d7e5dc;border-radius:20px;overflow:hidden}.progress>div{height:100%;width:0;background:var(--green);border-radius:20px;transition:width .2s}
 @media(max-width:390px){.grid{gap:7px}.stat strong{font-size:20px}}
 </style>
 </head>
@@ -40,6 +41,14 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 25px}
 <div class="stats">
 <div class="stat"><small id="hoursLabel">Відпрацьовано</small><strong id="totalHours">0 год</strong></div>
 <div class="stat"><small id="moneyLabel">Заробіток</small><strong id="totalMoney">0,00 zł</strong></div>
+</div>
+<div class="goalbox">
+<h2 id="goalTitle">Ціль на місяць</h2>
+<label id="goalLabel" for="monthlyGoal">Місячна ціль (годин)</label>
+<input id="monthlyGoal" type="number" min="0.1" step="0.1" value="160">
+<div class="goalmeta"><strong id="goalWorked">0 / 160 год</strong><span id="goalPercent">0%</span></div>
+<div class="progress"><div id="goalBar"></div></div>
+<div class="sub" id="goalRemaining">Залишилося: 160 год</div>
 </div>
 </section>
 <section class="card">
@@ -84,10 +93,11 @@ const $=id=>document.getElementById(id);
 const today=new Date().toISOString().slice(0,10); $('date').value=today;
 let records=JSON.parse(localStorage.getItem('mg_records')||'[]');
 let settings=JSON.parse(localStorage.getItem('mg_settings')||'{"ui":"uk","record":"pl","rate":"31.40"}');
+settings.monthGoals=settings.monthGoals||{};
 $('uiLang').value=settings.ui; $('recordLang').value=settings.record; $('rate').value=settings.rate||'31.40';
 const dict={
-uk:{subtitle:'Облік робочого часу та заробітку',summary:'Підсумок',hours:'Відпрацьовано',money:'Заробіток',add:'Додати робочий день',date:'Дата',rate:'Ставка (zł/год)',start:'Початок',end:'Завершення',note:'Опис / примітка (необов’язково)',save:'Зберегти запис',update:'Оновити запис',history:'Історія записів',all:'Усі записи',month:'Цей місяць',empty:'Записів поки немає',settings:'Налаштування',ui:'Мова програми',rec:'Мова записів',hint:'Мову інтерфейсу та мову підписів у записах можна змінювати окремо.',edit:'Змінити',del:'Видалити',confirm:'Видалити цей запис?',hoursShort:'год',csv:'Експорт CSV',backup:'Резервна копія',restore:'Відновити копію',backupDone:'Резервну копію створено.',restoreDone:'Копію відновлено.',badBackup:'Файл резервної копії некоректний.',replaceAsk:'Замінити поточні записи даними з резервної копії?'},
-pl:{subtitle:'Ewidencja czasu pracy i wynagrodzenia',summary:'Podsumowanie',hours:'Przepracowano',money:'Zarobki',add:'Dodaj dzień pracy',date:'Data',rate:'Stawka (zł/godz.)',start:'Godzina rozpoczęcia',end:'Godzina zakończenia',note:'Opis / uwagi (opcjonalnie)',save:'Zapisz wpis',update:'Zaktualizuj wpis',history:'Historia wpisów',all:'Wszystkie wpisy',month:'Ten miesiąc',empty:'Brak wpisów',settings:'Ustawienia',ui:'Język aplikacji',rec:'Język wpisów',hint:'Język interfejsu i język opisów wpisów można zmieniać niezależnie.',edit:'Edytuj',del:'Usuń',confirm:'Usunąć ten wpis?',hoursShort:'godz.',csv:'Eksport CSV',backup:'Kopia zapasowa',restore:'Przywróć kopię',backupDone:'Kopia zapasowa została utworzona.',restoreDone:'Kopia została przywrócona.',badBackup:'Plik kopii zapasowej jest nieprawidłowy.',replaceAsk:'Zastąpić obecne wpisy danymi z kopii zapasowej?'}
+uk:{subtitle:'Облік робочого часу та заробітку',summary:'Підсумок',hours:'Відпрацьовано',money:'Заробіток',add:'Додати робочий день',date:'Дата',rate:'Ставка (zł/год)',start:'Початок',end:'Завершення',note:'Опис / примітка (необов’язково)',save:'Зберегти запис',update:'Оновити запис',history:'Історія записів',all:'Усі записи',month:'Цей місяць',empty:'Записів поки немає',settings:'Налаштування',ui:'Мова програми',rec:'Мова записів',hint:'Мову інтерфейсу та мову підписів у записах можна змінювати окремо.',edit:'Змінити',del:'Видалити',confirm:'Видалити цей запис?',hoursShort:'год',csv:'Експорт CSV',backup:'Резервна копія',restore:'Відновити копію',backupDone:'Резервну копію створено.',restoreDone:'Копію відновлено.',badBackup:'Файл резервної копії некоректний.',replaceAsk:'Замінити поточні записи даними з резервної копії?',goalTitle:'Ціль на місяць',goalLabel:'Місячна ціль (годин)',goalLeft:'Залишилося',goalOver:'Понад ціль',goalDone:'Ціль виконано'},
+pl:{subtitle:'Ewidencja czasu pracy i wynagrodzenia',summary:'Podsumowanie',hours:'Przepracowano',money:'Zarobki',add:'Dodaj dzień pracy',date:'Data',rate:'Stawka (zł/godz.)',start:'Godzina rozpoczęcia',end:'Godzina zakończenia',note:'Opis / uwagi (opcjonalnie)',save:'Zapisz wpis',update:'Zaktualizuj wpis',history:'Historia wpisów',all:'Wszystkie wpisy',month:'Ten miesiąc',empty:'Brak wpisów',settings:'Ustawienia',ui:'Język aplikacji',rec:'Język wpisów',hint:'Język interfejsu i język opisów wpisów można zmieniać niezależnie.',edit:'Edytuj',del:'Usuń',confirm:'Usunąć ten wpis?',hoursShort:'godz.',csv:'Eksport CSV',backup:'Kopia zapasowa',restore:'Przywróć kopię',backupDone:'Kopia zapasowa została utworzona.',restoreDone:'Kopia została przywrócona.',badBackup:'Plik kopii zapasowej jest nieprawidłowy.',replaceAsk:'Zastąpić obecne wpisy danymi z kopii zapasowej?',goalTitle:'Cel na miesiąc',goalLabel:'Cel miesięczny (godziny)',goalLeft:'Pozostało',goalOver:'Ponad cel',goalDone:'Cel osiągnięty'}
 };
 function t(){return dict[settings.ui]}
 function save(){localStorage.setItem('mg_records',JSON.stringify(records));localStorage.setItem('mg_settings',JSON.stringify(settings))}
@@ -95,7 +105,7 @@ function fmtMoney(n){return n.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',
 function duration(r){let a=r.start.split(':').map(Number),b=r.end.split(':').map(Number);let mins=b[0]*60+b[1]-(a[0]*60+a[1]);if(mins<0)mins+=1440;return mins/60}
 function render(){
  const d=t();
- const map={subtitle:'subtitle',summary:'summaryTitle',hours:'hoursLabel',money:'moneyLabel',add:'addTitle',date:'dateLabel',rate:'rateLabel',start:'startLabel',end:'endLabel',note:'noteLabel',history:'historyTitle',settings:'settingsTitle',ui:'uiLangLabel',rec:'recordLangLabel',hint:'settingsHint'};
+ const map={subtitle:'subtitle',summary:'summaryTitle',hours:'hoursLabel',money:'moneyLabel',goalTitle:'goalTitle',goalLabel:'goalLabel',add:'addTitle',date:'dateLabel',rate:'rateLabel',start:'startLabel',end:'endLabel',note:'noteLabel',history:'historyTitle',settings:'settingsTitle',ui:'uiLangLabel',rec:'recordLangLabel',hint:'settingsHint'};
  for(const [k,id] of Object.entries(map))$(id).textContent=d[k];
  $('saveBtn').textContent=$('editId').value?d.update:d.save;
  $('filter').options[0].text=d.all;$('filter').options[1].text=d.month;$('exportBtn').textContent=d.csv;$('backupBtn').textContent=d.backup;$('restoreBtn').textContent=d.restore;
@@ -104,6 +114,21 @@ function render(){
  let hrs=visible.reduce((s,r)=>s+duration(r),0),money=visible.reduce((s,r)=>s+duration(r)*Number(r.rate),0);
  $('totalHours').textContent=hrs.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' '+d.hoursShort;
  $('totalMoney').textContent=fmtMoney(money);
+ const monthKey=today.slice(0,7);
+ const monthHours=records.filter(r=>r.date.slice(0,7)===monthKey).reduce((sum,r)=>sum+duration(r),0);
+ const goal=Number(settings.monthGoals[monthKey]??160);
+ const percent=goal>0?monthHours/goal*100:0;
+ $('monthlyGoal').value=goal;
+ $('goalWorked').textContent=monthHours.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' / '+goal+' '+d.hoursShort;
+ $('goalPercent').textContent=Math.round(percent)+'%';
+ $('goalBar').style.width=Math.min(100,percent)+'%';
+ if(monthHours<goal){
+  $('goalRemaining').textContent=d.goalLeft+': '+(goal-monthHours).toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' '+d.hoursShort;
+ }else if(monthHours>goal){
+  $('goalRemaining').textContent=d.goalOver+': '+(monthHours-goal).toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' '+d.hoursShort;
+ }else{
+  $('goalRemaining').textContent=d.goalDone;
+ }
  $('entries').innerHTML=visible.length?'':'<div class="empty">'+d.empty+'</div>';
  visible.forEach(r=>{
   let el=document.createElement('div');el.className='entry';
@@ -130,6 +155,14 @@ $('entries').addEventListener('click',e=>{
 $('uiLang').addEventListener('change',e=>{settings.ui=e.target.value;save();render()});
 $('recordLang').addEventListener('change',e=>{settings.record=e.target.value;save();render()});
 $('rate').addEventListener('change',e=>{settings.rate=e.target.value;save()});
+$('monthlyGoal').addEventListener('change',e=>{
+ const value=Number(e.target.value);
+ if(!Number.isFinite(value)||value<=0){render();return}
+ const monthKey=today.slice(0,7);
+ settings.monthGoals=settings.monthGoals||{};
+ settings.monthGoals[monthKey]=value;
+ save();render();
+});
 $('filter').addEventListener('change',render);
 $('exportBtn').addEventListener('click',()=>{
  let rows=[['Data','Godzina rozpoczęcia','Godzina zakończenia','Liczba godzin','Stawka PLN','Wynagrodzenie PLN','Opis']];
