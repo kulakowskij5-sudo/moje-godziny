@@ -1,11 +1,18 @@
-MOJE GODZINY — wersja 1.0
+MOJE GODZINY 1.1
 
-To jest prosty web-app/PWA dla iPhone'a.
-1. Umieść zawartość folderu na hostingu HTTPS (np. GitHub Pages lub własny hosting).
-2. Otwórz adres strony w Safari na iPhonie.
-3. Wybierz Udostępnij -> Dodaj do ekranu początkowego.
-4. Uruchom ikonę „Moje Godziny”.
+Nowe funkcje:
+- Kopia zapasowa: zapis wszystkich wpisów i ustawień do pliku JSON.
+- Przywróć kopię: import danych z pliku JSON.
+- CSV nadal służy do otwierania danych w arkuszu.
 
-Dane zapisują się lokalnie w Safari na tym urządzeniu.
-Użyj przycisku CSV, aby wyeksportować kopię zapisów.
-Aplikacja nie synchronizuje danych między urządzeniami.
+Publikacja aktualizacji:
+1. Wgraj nowe pliki do repozytorium GitHub.
+2. Poczekaj na zakończenie GitHub Pages.
+3. Na iPhonie otwórz stronę ponownie. Jeśli stara wersja się wyświetla,
+   zamknij aplikację i otwórz ją ponownie w Safari.
+
+Ważne:
+- Dane są przechowywane lokalnie w Safari na tym urządzeniu.
+- Kopie JSON należy przechowywać w bezpiecznym miejscu.
+- Przywracanie zastępuje aktualną listę wpisów kopią z pliku.
+- CSV to eksport do arkusza, JSON to pełna kopia do odtworzenia.
