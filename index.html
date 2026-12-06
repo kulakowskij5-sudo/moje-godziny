@@ -102,6 +102,12 @@ pl:{subtitle:'Ewidencja czasu pracy i wynagrodzenia',summary:'Podsumowanie',hour
 function t(){return dict[settings.ui]}
 function save(){localStorage.setItem('mg_records',JSON.stringify(records));localStorage.setItem('mg_settings',JSON.stringify(settings))}
 function fmtMoney(n){return n.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł'}
+function fmtHours(n,ui=settings.ui){
+ let mins=Math.round(n*60);
+ let h=Math.floor(mins/60);
+ let m=mins%60;
+ return h+' '+(ui==='pl'?'godz.':'год')+' '+String(m).padStart(2,'0')+' '+(ui==='pl'?'min':'хв');
+}
 function duration(r){let a=r.start.split(':').map(Number),b=r.end.split(':').map(Number);let mins=b[0]*60+b[1]-(a[0]*60+a[1]);if(mins<0)mins+=1440;return mins/60}
 function render(){
  const d=t();
@@ -112,20 +118,20 @@ function render(){
  let visible=records.filter(r=>$('filter').value==='all'||r.date.slice(0,7)===today.slice(0,7));
  visible.sort((a,b)=>b.date.localeCompare(a.date)||b.start.localeCompare(a.start));
  let hrs=visible.reduce((s,r)=>s+duration(r),0),money=visible.reduce((s,r)=>s+duration(r)*Number(r.rate),0);
- $('totalHours').textContent=hrs.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' '+d.hoursShort;
+ $('totalHours').textContent=fmtHours(hrs);
  $('totalMoney').textContent=fmtMoney(money);
  const monthKey=today.slice(0,7);
  const monthHours=records.filter(r=>r.date.slice(0,7)===monthKey).reduce((sum,r)=>sum+duration(r),0);
  const goal=Number(settings.monthGoals[monthKey]??160);
  const percent=goal>0?monthHours/goal*100:0;
  $('monthlyGoal').value=goal;
- $('goalWorked').textContent=monthHours.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' / '+goal+' '+d.hoursShort;
+ $('goalWorked').textContent=fmtHours(monthHours)+' / '+fmtHours(goal);
  $('goalPercent').textContent=Math.round(percent)+'%';
  $('goalBar').style.width=Math.min(100,percent)+'%';
  if(monthHours<goal){
-  $('goalRemaining').textContent=d.goalLeft+': '+(goal-monthHours).toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' '+d.hoursShort;
+  $('goalRemaining').textContent=d.goalLeft+': '+fmtHours(goal-monthHours);
  }else if(monthHours>goal){
-  $('goalRemaining').textContent=d.goalOver+': '+(monthHours-goal).toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' '+d.hoursShort;
+  $('goalRemaining').textContent=d.goalOver+': '+fmtHours(monthHours-goal);
  }else{
   $('goalRemaining').textContent=d.goalDone;
  }
@@ -134,7 +140,7 @@ function render(){
   let el=document.createElement('div');el.className='entry';
   let lang=dict[settings.record],h=duration(r),amount=h*Number(r.rate);
   let date=new Date(r.date+'T12:00:00').toLocaleDateString(settings.record==='pl'?'pl-PL':'uk-UA');
-  el.innerHTML=`<div class="entrytop"><span>${date}</span><span>${fmtMoney(amount)}</span></div><div class="sub">${lang.start}: ${r.start} · ${lang.end}: ${r.end} · ${h.toLocaleString('pl-PL',{maximumFractionDigits:2})} ${lang.hoursShort}</div><div class="sub">${lang.rate}: ${Number(r.rate).toFixed(2)} zł ${r.note? '· '+escapeHtml(r.note):''}</div><div class="actions"><button class="secondary" data-edit="${r.id}">${d.edit}</button><button class="secondary" data-del="${r.id}">${d.del}</button></div>`;
+  el.innerHTML=`<div class="entrytop"><span>${date}</span><span>${fmtMoney(amount)}</span></div><div class="sub">${lang.start}: ${r.start} · ${lang.end}: ${r.end} · ${fmtHours(h,settings.record)}</div><div class="sub">${lang.rate}: ${Number(r.rate).toFixed(2)} zł ${r.note? '· '+escapeHtml(r.note):''}</div><div class="actions"><button class="secondary" data-edit="${r.id}">${d.edit}</button><button class="secondary" data-del="${r.id}">${d.del}</button></div>`;
   $('entries').appendChild(el);
  });
 }
