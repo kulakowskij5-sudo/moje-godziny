@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#176b52">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Moje Godziny">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Moje Godziny</title>
+<style>
+:root{--green:#176b52;--bg:#f3f6f4;--card:#fff;--text:#17231e;--muted:#68756e;--line:#e1e9e4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:var(--green);color:white;padding:22px 18px 26px;border-radius:0 0 22px 22px}
+header h1{margin:0;font-size:25px}header p{margin:5px 0 0;opacity:.85;font-size:13px}
+main{max-width:680px;margin:auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:0 0 14px;box-shadow:0 2px 10px #183d2b0b}
+h2{font-size:17px;margin:0 0 14px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#edf5f0;border-radius:13px;padding:13px}.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{display:block;font-size:23px;margin-top:5px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 5px}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:white;font:inherit;color:var(--text)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{border:0;border-radius:11px;padding:13px 15px;font:600 15px inherit;cursor:pointer}
+.primary{background:var(--green);color:white;width:100%;margin-top:14px}.secondary{background:#eaf2ed;color:var(--green)}
+.entry{border-top:1px solid var(--line);padding:12px 0}.entry:first-child{border-top:0}.entrytop{display:flex;justify-content:space-between;gap:10px;font-weight:650}.sub{color:var(--muted);font-size:13px;margin-top:5px}
+.actions{display:flex;gap:8px;margin-top:9px}.actions button{padding:8px 11px;font-size:13px}
+.toolbar{display:flex;gap:10px;align-items:center}.toolbar>*{flex:1}
+.empty{color:var(--muted);font-size:14px;text-align:center;padding:16px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 25px}
+@media(max-width:390px){.grid{gap:7px}.stat strong{font-size:20px}}
+</style>
+</head>
+<body>
+<header><h1>Moje Godziny</h1><p id="subtitle">Облік робочого часу та заробітку</p></header>
+<main>
+<section class="card">
+<h2 id="summaryTitle">Підсумок</h2>
+<div class="stats">
+<div class="stat"><small id="hoursLabel">Відпрацьовано</small><strong id="totalHours">0 год</strong></div>
+<div class="stat"><small id="moneyLabel">Заробіток</small><strong id="totalMoney">0,00 zł</strong></div>
+</div>
+</section>
+<section class="card">
+<h2 id="addTitle">Додати робочий день</h2>
+<form id="workForm">
+<input type="hidden" id="editId">
+<div class="grid">
+<div><label id="dateLabel" for="date">Дата</label><input id="date" type="date" required></div>
+<div><label id="rateLabel" for="rate">Ставка (zł/год)</label><input id="rate" type="number" min="0" step="0.01" value="31.40" required></div>
+<div><label id="startLabel" for="start">Початок</label><input id="start" type="time" value="08:00" required></div>
+<div><label id="endLabel" for="end">Завершення</label><input id="end" type="time" value="16:00" required></div>
+</div>
+<label id="noteLabel" for="note">Опис / примітка (необов’язково)</label><input id="note" type="text" maxlength="120">
+<button class="primary" id="saveBtn" type="submit">Зберегти запис</button>
+</form>
+</section>
+<section class="card">
+<h2 id="historyTitle">Історія записів</h2>
+<div class="toolbar">
+<select id="filter"><option value="all">Усі записи</option><option value="month">Цей місяць</option></select>
+<button class="secondary" id="exportBtn" type="button">CSV</button>
+</div>
+<div id="entries"><div class="empty">Записів поки немає</div></div>
+</section>
+<section class="card">
+<h2 id="settingsTitle">Налаштування</h2>
+<div class="grid">
+<div><label id="uiLangLabel" for="uiLang">Мова програми</label><select id="uiLang"><option value="uk">Українська</option><option value="pl">Polski</option></select></div>
+<div><label id="recordLangLabel" for="recordLang">Мова записів</label><select id="recordLang"><option value="pl">Polski</option><option value="uk">Українська</option></select></div>
+</div>
+<p class="sub" id="settingsHint">Мову інтерфейсу та мову підписів у записах можна змінювати окремо.</p>
+</section>
+<footer>Дані зберігаються на цьому iPhone у браузері. Регулярно експортуйте CSV-копію.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const today=new Date().toISOString().slice(0,10); $('date').value=today;
+let records=JSON.parse(localStorage.getItem('mg_records')||'[]');
+let settings=JSON.parse(localStorage.getItem('mg_settings')||'{"ui":"uk","record":"pl","rate":"31.40"}');
+$('uiLang').value=settings.ui; $('recordLang').value=settings.record; $('rate').value=settings.rate||'31.40';
+const dict={
+uk:{subtitle:'Облік робочого часу та заробітку',summary:'Підсумок',hours:'Відпрацьовано',money:'Заробіток',add:'Додати робочий день',date:'Дата',rate:'Ставка (zł/год)',start:'Початок',end:'Завершення',note:'Опис / примітка (необов’язково)',save:'Зберегти запис',update:'Оновити запис',history:'Історія записів',all:'Усі записи',month:'Цей місяць',empty:'Записів поки немає',settings:'Налаштування',ui:'Мова програми',rec:'Мова записів',hint:'Мову інтерфейсу та мову підписів у записах можна змінювати окремо.',edit:'Змінити',del:'Видалити',confirm:'Видалити цей запис?',hoursShort:'год',csv:'Експорт CSV'},
+pl:{subtitle:'Ewidencja czasu pracy i wynagrodzenia',summary:'Podsumowanie',hours:'Przepracowano',money:'Zarobki',add:'Dodaj dzień pracy',date:'Data',rate:'Stawka (zł/godz.)',start:'Godzina rozpoczęcia',end:'Godzina zakończenia',note:'Opis / uwagi (opcjonalnie)',save:'Zapisz wpis',update:'Zaktualizuj wpis',history:'Historia wpisów',all:'Wszystkie wpisy',month:'Ten miesiąc',empty:'Brak wpisów',settings:'Ustawienia',ui:'Język aplikacji',rec:'Język wpisów',hint:'Język interfejsu i język opisów wpisów można zmieniać niezależnie.',edit:'Edytuj',del:'Usuń',confirm:'Usunąć ten wpis?',hoursShort:'godz.',csv:'Eksport CSV'}
+};
+function t(){return dict[settings.ui]}
+function save(){localStorage.setItem('mg_records',JSON.stringify(records));localStorage.setItem('mg_settings',JSON.stringify(settings))}
+function fmtMoney(n){return n.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł'}
+function duration(r){let a=r.start.split(':').map(Number),b=r.end.split(':').map(Number);let mins=b[0]*60+b[1]-(a[0]*60+a[1]);if(mins<0)mins+=1440;return mins/60}
+function render(){
+ const d=t();
+ const map={subtitle:'subtitle',summary:'summaryTitle',hours:'hoursLabel',money:'moneyLabel',add:'addTitle',date:'dateLabel',rate:'rateLabel',start:'startLabel',end:'endLabel',note:'noteLabel',history:'historyTitle',settings:'settingsTitle',ui:'uiLangLabel',rec:'recordLangLabel',hint:'settingsHint'};
+ for(const [k,id] of Object.entries(map))$(id).textContent=d[k];
+ $('saveBtn').textContent=$('editId').value?d.update:d.save;
+ $('filter').options[0].text=d.all;$('filter').options[1].text=d.month;$('exportBtn').textContent=d.csv;
+ let visible=records.filter(r=>$('filter').value==='all'||r.date.slice(0,7)===today.slice(0,7));
+ visible.sort((a,b)=>b.date.localeCompare(a.date)||b.start.localeCompare(a.start));
+ let hrs=visible.reduce((s,r)=>s+duration(r),0),money=visible.reduce((s,r)=>s+duration(r)*Number(r.rate),0);
+ $('totalHours').textContent=hrs.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{maximumFractionDigits:2})+' '+d.hoursShort;
+ $('totalMoney').textContent=fmtMoney(money);
+ $('entries').innerHTML=visible.length?'':'<div class="empty">'+d.empty+'</div>';
+ visible.forEach(r=>{
+  let el=document.createElement('div');el.className='entry';
+  let lang=dict[settings.record],h=duration(r),amount=h*Number(r.rate);
+  let date=new Date(r.date+'T12:00:00').toLocaleDateString(settings.record==='pl'?'pl-PL':'uk-UA');
+  el.innerHTML=`<div class="entrytop"><span>${date}</span><span>${fmtMoney(amount)}</span></div><div class="sub">${lang.start}: ${r.start} · ${lang.end}: ${r.end} · ${h.toLocaleString('pl-PL',{maximumFractionDigits:2})} ${lang.hoursShort}</div><div class="sub">${lang.rate}: ${Number(r.rate).toFixed(2)} zł ${r.note? '· '+escapeHtml(r.note):''}</div><div class="actions"><button class="secondary" data-edit="${r.id}">${d.edit}</button><button class="secondary" data-del="${r.id}">${d.del}</button></div>`;
+  $('entries').appendChild(el);
+ });
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('workForm').addEventListener('submit',e=>{
+ e.preventDefault();let start=$('start').value,end=$('end').value;
+ let r={id:$('editId').value||String(Date.now()),date:$('date').value,start,end,rate:Number($('rate').value),note:$('note').value.trim()};
+ if(duration(r)<=0||!Number.isFinite(r.rate)||r.rate<0){alert(settings.ui==='pl'?'Sprawdź godziny i stawkę.':'Перевір час і ставку.');return}
+ let i=records.findIndex(x=>x.id===r.id);if(i>=0)records[i]=r;else records.push(r);
+ settings.rate=$('rate').value;save();$('editId').value='';$('note').value='';$('date').value=today;render();
+});
+$('entries').addEventListener('click',e=>{
+ let id=e.target.dataset.edit||e.target.dataset.del;if(!id)return;
+ let r=records.find(x=>x.id===id);if(!r)return;
+ if(e.target.dataset.edit){$('editId').value=r.id;$('date').value=r.date;$('start').value=r.start;$('end').value=r.end;$('rate').value=r.rate;$('note').value=r.note||'';$('saveBtn').textContent=t().update;window.scrollTo({top:0,behavior:'smooth'})}
+ else if(confirm(t().confirm)){records=records.filter(x=>x.id!==id);save();render()}
+});
+$('uiLang').addEventListener('change',e=>{settings.ui=e.target.value;save();render()});
+$('recordLang').addEventListener('change',e=>{settings.record=e.target.value;save();render()});
+$('rate').addEventListener('change',e=>{settings.rate=e.target.value;save()});
+$('filter').addEventListener('change',render);
+$('exportBtn').addEventListener('click',()=>{
+ let rows=[['Data','Godzina rozpoczęcia','Godzina zakończenia','Liczba godzin','Stawka PLN','Wynagrodzenie PLN','Opis']];
+ records.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>{let h=duration(r);rows.push([r.date,r.start,r.end,h.toFixed(2),Number(r.rate).toFixed(2),(h*r.rate).toFixed(2),r.note||''])});
+ let csv='\ufeff'+rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ let url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));let a=document.createElement('a');a.href=url;a.download='moje-godziny.csv';a.click();URL.revokeObjectURL(url);
+});
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+render();
+</script>
+</body></html>
