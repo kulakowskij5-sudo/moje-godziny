@@ -265,7 +265,13 @@ async function authAction(action) {
   $('authStatus').textContent = 'Зачекайте...';
 
   const result = action === 'signup'
-    ? await supabaseClient.auth.signUp({ email, password })
+    ? await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: 'https://kulakowskij5-sudo.github.io/moje-godziny/'
+        }
+      })
     : await supabaseClient.auth.signInWithPassword({ email, password });
 
   if (result.error) {
