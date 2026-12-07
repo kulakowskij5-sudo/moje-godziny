@@ -356,11 +356,21 @@ async function previewSync() {
 
     const userId = userData.user.id;
 
-    const { data: cloudRecords, error } = await supabaseClient
-      .from('work_records')
-      .select('record_id,payload,updated_at,deleted_at');
+    const cloudRecords = [];
+    const pageSize = 1000;
 
-    if (error) throw error;
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabaseClient
+        .from('work_records')
+        .select('record_id,payload,updated_at,deleted_at')
+        .range(from, from + pageSize - 1);
+
+      if (error) throw error;
+
+      cloudRecords.push(...(data || []));
+
+      if (!data || data.length < pageSize) break;
+    }
 
     const candidates = new Map();
 
