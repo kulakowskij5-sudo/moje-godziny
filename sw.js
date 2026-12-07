@@ -1,8 +1,9 @@
-const CACHE = 'moje-godziny-v5';
+const CACHE = 'moje-godziny-v6';
 
 const FILES = [
   './',
   './index.html',
+  './supabase-config.js',
   './manifest.json',
   './icon.svg',
   './icon-180.png',

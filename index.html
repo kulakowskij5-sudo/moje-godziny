@@ -36,6 +36,19 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 25px}
 <body>
 <header><h1>Moje Godziny</h1><p id="subtitle">Облік робочого часу та заробітку</p></header>
 <main>
+<section class="card" id="accountCard">
+<h2>Обліковий запис</h2>
+<p class="sub" id="authStatus">Увійдіть або створіть обліковий запис для майбутньої синхронізації.</p>
+<label for="authEmail">Електронна пошта</label>
+<input id="authEmail" type="email" autocomplete="email" placeholder="name@example.com">
+<label for="authPassword">Пароль</label>
+<input id="authPassword" type="password" autocomplete="current-password" placeholder="Мінімум 6 символів">
+<div class="actions">
+<button type="button" class="primary" id="signInBtn">Увійти</button>
+<button type="button" class="secondary" id="signUpBtn">Реєстрація</button>
+</div>
+<button type="button" class="secondary" id="signOutBtn" hidden>Вийти</button>
+</section>
 <section class="card">
 <h2 id="summaryTitle">Підсумок</h2>
 <div class="stats">
@@ -88,7 +101,19 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 25px}
 </section>
 <footer>Дані зберігаються на цьому iPhone у браузері. Регулярно експортуйте CSV-копію.</footer>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
 <script>
+const supabaseClient =
+  window.supabase?.createClient &&
+  window.SUPABASE_URL &&
+  window.SUPABASE_PUBLISHABLE_KEY
+    ? window.supabase.createClient(
+        window.SUPABASE_URL,
+        window.SUPABASE_PUBLISHABLE_KEY
+      )
+    : null;
+
 const $=id=>document.getElementById(id);
 const today=new Date().toISOString().slice(0,10); $('date').value=today;
 let records=JSON.parse(localStorage.getItem('mg_records')||'[]');
@@ -201,6 +226,92 @@ $('restoreFile').addEventListener('change',async e=>{
  }catch(err){alert(t().badBackup)}
  finally{e.target.value=''}
 });
+
+
+function updateAuthUI(session) {
+  const loggedIn = !!session?.user;
+  $('authStatus').textContent = loggedIn
+    ? 'Ви увійшли: ' + session.user.email
+    : 'Ви не увійшли в обліковий запис.';
+  $('signInBtn').hidden = loggedIn;
+  $('signUpBtn').hidden = loggedIn;
+  $('signOutBtn').hidden = !loggedIn;
+  $('authEmail').disabled = loggedIn;
+  $('authPassword').disabled = loggedIn;
+}
+
+async function authAction(action) {
+  if (!supabaseClient) {
+    $('authStatus').textContent =
+      'Немає з’єднання із Supabase. Перевірте інтернет.';
+    return;
+  }
+
+  const email = $('authEmail').value.trim();
+  const password = $('authPassword').value;
+
+  if (!email || !password) {
+    $('authStatus').textContent =
+      'Введіть електронну пошту та пароль.';
+    return;
+  }
+
+  if (password.length < 6) {
+    $('authStatus').textContent =
+      'Пароль повинен містити щонайменше 6 символів.';
+    return;
+  }
+
+  $('authStatus').textContent = 'Зачекайте...';
+
+  const result = action === 'signup'
+    ? await supabaseClient.auth.signUp({ email, password })
+    : await supabaseClient.auth.signInWithPassword({ email, password });
+
+  if (result.error) {
+    $('authStatus').textContent = 'Помилка: ' + result.error.message;
+    return;
+  }
+
+  if (action === 'signup' && !result.data.session) {
+    $('authStatus').textContent =
+      'Реєстрація створена. Перевірте пошту та підтвердіть адресу.';
+    return;
+  }
+
+  updateAuthUI(result.data.session);
+  $('authPassword').value = '';
+}
+
+$('signUpBtn').addEventListener('click', () => authAction('signup'));
+$('signInBtn').addEventListener('click', () => authAction('signin'));
+
+$('signOutBtn').addEventListener('click', async () => {
+  if (!supabaseClient) return;
+
+  const { error } = await supabaseClient.auth.signOut();
+
+  if (error) {
+    $('authStatus').textContent = 'Помилка: ' + error.message;
+    return;
+  }
+
+  $('authPassword').value = '';
+  updateAuthUI(null);
+});
+
+if (supabaseClient) {
+  supabaseClient.auth.getSession().then(({ data, error }) => {
+    if (!error) updateAuthUI(data.session);
+  });
+
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    updateAuthUI(session);
+  });
+} else {
+  $('authStatus').textContent =
+    'Авторизація доступна після підключення до інтернету.';
+}
 
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 render();

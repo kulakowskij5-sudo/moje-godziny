@@ -1,0 +1,22 @@
+# Android signing keys
+*.jks
+*.keystore
+*.idsig
+
+# Build files
+*.apk
+*.aab
+
+# Backups
+*.tar.gz
+*.zip
+*.backup
+*.before-*
+
+# Temporary files
+*.tmp
+.DS_Store
+
+# Local backups
+*_backup.*
+*_before_*
