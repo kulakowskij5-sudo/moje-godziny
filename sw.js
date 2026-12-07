@@ -1,4 +1,4 @@
-const CACHE = 'moje-godziny-v6';
+const CACHE = 'moje-godziny-v7';
 
 const FILES = [
   './',

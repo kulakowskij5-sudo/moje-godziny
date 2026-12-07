@@ -48,6 +48,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 25px}
 <button type="button" class="secondary" id="signUpBtn">Реєстрація</button>
 </div>
 <button type="button" class="secondary" id="signOutBtn" hidden>Вийти</button>
+<button type="button" class="primary" id="syncBtn" hidden>Синхронізувати записи</button>
+<p class="sub" id="syncStatus"></p>
 </section>
 <section class="card">
 <h2 id="summaryTitle">Підсумок</h2>
@@ -117,6 +119,8 @@ const supabaseClient =
 const $=id=>document.getElementById(id);
 const today=new Date().toISOString().slice(0,10); $('date').value=today;
 let records=JSON.parse(localStorage.getItem('mg_records')||'[]');
+records=records.map(r=>({...r,updatedAt:r.updatedAt||0}));
+let deletedRecords=JSON.parse(localStorage.getItem('mg_deleted_records')||'[]');
 let settings=JSON.parse(localStorage.getItem('mg_settings')||'{"ui":"uk","record":"pl","rate":"31.40"}');
 settings.monthGoals=settings.monthGoals||{};
 $('uiLang').value=settings.ui; $('recordLang').value=settings.record; $('rate').value=settings.rate||'31.40';
@@ -125,7 +129,11 @@ uk:{subtitle:'Облік робочого часу та заробітку',summ
 pl:{subtitle:'Ewidencja czasu pracy i wynagrodzenia',summary:'Podsumowanie',hours:'Przepracowano',money:'Zarobki',add:'Dodaj dzień pracy',date:'Data',rate:'Stawka (zł/godz.)',start:'Godzina rozpoczęcia',end:'Godzina zakończenia',note:'Opis / uwagi (opcjonalnie)',save:'Zapisz wpis',update:'Zaktualizuj wpis',history:'Historia wpisów',all:'Wszystkie wpisy',month:'Ten miesiąc',empty:'Brak wpisów',settings:'Ustawienia',ui:'Język aplikacji',rec:'Język wpisów',hint:'Język interfejsu i język opisów wpisów można zmieniać niezależnie.',edit:'Edytuj',del:'Usuń',confirm:'Usunąć ten wpis?',hoursShort:'godz.',csv:'Eksport CSV',backup:'Kopia zapasowa',restore:'Przywróć kopię',backupDone:'Kopia zapasowa została utworzona.',restoreDone:'Kopia została przywrócona.',badBackup:'Plik kopii zapasowej jest nieprawidłowy.',replaceAsk:'Zastąpić obecne wpisy danymi z kopii zapasowej?',goalTitle:'Cel na miesiąc',goalLabel:'Cel miesięczny (godziny)',goalLeft:'Pozostało',goalOver:'Ponad cel',goalDone:'Cel osiągnięty'}
 };
 function t(){return dict[settings.ui]}
-function save(){localStorage.setItem('mg_records',JSON.stringify(records));localStorage.setItem('mg_settings',JSON.stringify(settings))}
+function save(){
+ localStorage.setItem('mg_records',JSON.stringify(records));
+ localStorage.setItem('mg_settings',JSON.stringify(settings));
+ localStorage.setItem('mg_deleted_records',JSON.stringify(deletedRecords));
+}
 function fmtMoney(n){return n.toLocaleString(settings.ui==='pl'?'pl-PL':'uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł'}
 function fmtHours(n,ui=settings.ui){
  let mins=Math.round(n*60);
@@ -172,16 +180,21 @@ function render(){
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 $('workForm').addEventListener('submit',e=>{
  e.preventDefault();let start=$('start').value,end=$('end').value;
- let r={id:$('editId').value||String(Date.now()),date:$('date').value,start,end,rate:Number($('rate').value),note:$('note').value.trim()};
+ let r={id:$('editId').value||String(Date.now()),date:$('date').value,start,end,rate:Number($('rate').value),note:$('note').value.trim(),updatedAt:Date.now()};
  if(duration(r)<=0||!Number.isFinite(r.rate)||r.rate<0){alert(settings.ui==='pl'?'Sprawdź godziny i stawkę.':'Перевір час і ставку.');return}
  let i=records.findIndex(x=>x.id===r.id);if(i>=0)records[i]=r;else records.push(r);
- settings.rate=$('rate').value;save();$('editId').value='';$('note').value='';$('date').value=today;render();
+ settings.rate=$('rate').value;deletedRecords=deletedRecords.filter(x=>x.id!==r.id);save();$('editId').value='';$('note').value='';$('date').value=today;render();
 });
 $('entries').addEventListener('click',e=>{
  let id=e.target.dataset.edit||e.target.dataset.del;if(!id)return;
  let r=records.find(x=>x.id===id);if(!r)return;
  if(e.target.dataset.edit){$('editId').value=r.id;$('date').value=r.date;$('start').value=r.start;$('end').value=r.end;$('rate').value=r.rate;$('note').value=r.note||'';$('saveBtn').textContent=t().update;window.scrollTo({top:0,behavior:'smooth'})}
- else if(confirm(t().confirm)){records=records.filter(x=>x.id!==id);save();render()}
+ else if(confirm(t().confirm)){
+  deletedRecords=deletedRecords.filter(x=>x.id!==id);
+  deletedRecords.push({id,deletedAt:Date.now()});
+  records=records.filter(x=>x.id!==id);
+  save();render();
+ }
 });
 $('uiLang').addEventListener('change',e=>{settings.ui=e.target.value;save();render()});
 $('recordLang').addEventListener('change',e=>{settings.record=e.target.value;save();render()});
@@ -236,6 +249,7 @@ function updateAuthUI(session) {
   $('signInBtn').hidden = loggedIn;
   $('signUpBtn').hidden = loggedIn;
   $('signOutBtn').hidden = !loggedIn;
+  $('syncBtn').hidden = !loggedIn;
   $('authEmail').disabled = loggedIn;
   $('authPassword').disabled = loggedIn;
 }
@@ -318,6 +332,51 @@ if (supabaseClient) {
   $('authStatus').textContent =
     'Авторизація доступна після підключення до інтернету.';
 }
+
+
+async function previewSync() {
+  const status = $('syncStatus');
+  const button = $('syncBtn');
+
+  if (!supabaseClient) {
+    status.textContent = 'Немає з’єднання із Supabase.';
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = 'Перевіряємо хмарні записи...';
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError || !userData.user) {
+      throw new Error('Потрібно знову увійти в обліковий запис.');
+    }
+
+    const { data: cloudRecords, error } = await supabaseClient
+      .from('work_records')
+      .select('record_id,payload,updated_at,deleted_at');
+
+    if (error) throw error;
+
+    const localCount = records.length;
+    const cloudCount = (cloudRecords || []).filter(r => !r.deleted_at).length;
+    const deletedCount = deletedRecords.length;
+
+    status.textContent =
+      'На телефоні: ' + localCount +
+      ' записів. У хмарі: ' + cloudCount +
+      ' активних записів. Локальних видалень: ' + deletedCount +
+      '. Дані поки не змінено.';
+  } catch (error) {
+    status.textContent = 'Помилка синхронізації: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$('syncBtn').addEventListener('click', previewSync);
 
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 render();
