@@ -344,7 +344,7 @@ async function previewSync() {
   }
 
   button.disabled = true;
-  status.textContent = 'Перевіряємо хмарні записи...';
+  status.textContent = 'Перевіряємо записи...';
 
   try {
     const { data: userData, error: userError } =
@@ -354,21 +354,127 @@ async function previewSync() {
       throw new Error('Потрібно знову увійти в обліковий запис.');
     }
 
+    const userId = userData.user.id;
+
     const { data: cloudRecords, error } = await supabaseClient
       .from('work_records')
       .select('record_id,payload,updated_at,deleted_at');
 
     if (error) throw error;
 
-    const localCount = records.length;
-    const cloudCount = (cloudRecords || []).filter(r => !r.deleted_at).length;
-    const deletedCount = deletedRecords.length;
+    const candidates = new Map();
+
+    function addCandidate(id, deleted, timestamp, payload) {
+      const previous = candidates.get(id);
+
+      if (
+        !previous ||
+        timestamp > previous.timestamp ||
+        (timestamp === previous.timestamp && deleted && !previous.deleted)
+      ) {
+        candidates.set(id, { deleted, timestamp, payload });
+      }
+    }
+
+    records.forEach(record => {
+      addCandidate(
+        record.id,
+        false,
+        Number(record.updatedAt) || 0,
+        record
+      );
+    });
+
+    deletedRecords.forEach(record => {
+      addCandidate(
+        record.id,
+        true,
+        Number(record.deletedAt) || 0,
+        {}
+      );
+    });
+
+    (cloudRecords || []).forEach(record => {
+      const deleted = !!record.deleted_at;
+      const timestamp = Date.parse(
+        deleted ? record.deleted_at : record.updated_at
+      ) || 0;
+
+      addCandidate(
+        record.record_id,
+        deleted,
+        timestamp,
+        record.payload
+      );
+    });
+
+    const mergedRecords = [];
+    const mergedDeleted = [];
+    const uploadRows = [];
+
+    for (const [id, item] of candidates) {
+      const timestamp = new Date(item.timestamp).toISOString();
+
+      uploadRows.push({
+        user_id: userId,
+        record_id: id,
+        payload: item.deleted ? {} : item.payload,
+        updated_at: timestamp,
+        deleted_at: item.deleted ? timestamp : null
+      });
+
+      if (item.deleted) {
+        mergedDeleted.push({
+          id,
+          deletedAt: item.timestamp
+        });
+      } else {
+        if (!item.payload || typeof item.payload !== 'object') {
+          throw new Error('Некоректні дані запису: ' + id);
+        }
+
+        mergedRecords.push({
+          ...item.payload,
+          id,
+          updatedAt: item.timestamp
+        });
+      }
+    }
+
+    const message =
+      'Перед синхронізацією буде об’єднано дані.\n\n' +
+      'Локальних записів: ' + records.length + '\n' +
+      'Хмарних записів: ' + (cloudRecords || []).length + '\n' +
+      'Після об’єднання активних записів: ' + mergedRecords.length + '\n' +
+      'Позначок видалення: ' + mergedDeleted.length + '\n\n' +
+      'Продовжити?';
+
+    if (!confirm(message)) {
+      status.textContent = 'Синхронізацію скасовано. Дані не змінено.';
+      return;
+    }
+
+    status.textContent = 'Передаємо дані до Supabase...';
+
+    if (uploadRows.length) {
+      const { error: uploadError } = await supabaseClient
+        .from('work_records')
+        .upsert(uploadRows, {
+          onConflict: 'user_id,record_id'
+        });
+
+      if (uploadError) throw uploadError;
+    }
+
+    records = mergedRecords;
+    deletedRecords = mergedDeleted;
+    save();
+    render();
 
     status.textContent =
-      'На телефоні: ' + localCount +
-      ' записів. У хмарі: ' + cloudCount +
-      ' активних записів. Локальних видалень: ' + deletedCount +
-      '. Дані поки не змінено.';
+      'Синхронізацію завершено! Активних записів: ' +
+      records.length + '. Видалень: ' + deletedRecords.length + '.';
+
   } catch (error) {
     status.textContent = 'Помилка синхронізації: ' + error.message;
   } finally {
